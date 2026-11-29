@@ -14,9 +14,9 @@ title-block-banner-color: "black"
 format:
   html:
     df-print: kable
-  pdf:
+  #pdf:
     # https://quarto.org/docs/reference/formats/pdf.html
-    link-citations: true
+    #link-citations: true
 prefer-html: true
 ---
 

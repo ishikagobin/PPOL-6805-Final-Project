@@ -1,0 +1,60 @@
+---
+title: "Docking at the Station: Do Capital Bikeshare Docks Cluster Around Metro Stations?"
+subtitle: "PPOL 6805 / DSAN 6750: GIS for Spatial Data Science"
+authors:
+  - name: Ishika Gobin
+    email: ig294@georgetown.edu
+    affiliation: Georgetown University
+    corresponding: true
+df-print: kable
+bibliography: GIS_Manuscript.bib
+csl: chicago-17-no-url.csl
+title-block-banner: "#E69F0095"
+title-block-banner-color: "black"
+format:
+  html:
+    df-print: kable
+  #pdf:
+    # https://quarto.org/docs/reference/formats/pdf.html
+    #link-citations: true
+prefer-html: true
+---
+
+## Introduction
+
+Bikeshare is often promoted as a "first and last mile" link to rail transit. If Capital Bikeshare works this way, its docks should be concentrated near Metrorail stations. Docks may also just follow dense neighborhoods, which is where Metro stations tend to be. This project uses spatial point-process methods to test which explanation better fits the data in the Washington, DC area.
+
+My main hypothesis is first-order: the intensity of bikeshare docks decreases with distance to the nearest Metro station, beyond what population or activity density alone would predict. I may also examine second-order relationships between the two point patterns. The analysis uses publicly available dock and station locations along with census demographic data.
+
+As initial evidence, I map docks relative to Metro stations, look at dock density and distances to the nearest station, and use measures such as Moran's $I$ to identify clustering. I then formally test the hypothesis by comparing the observed pattern to 999 Monte Carlo simulations under one or more null hypotheses, from complete spatial randomness to a density-adjusted model, using intensity functions and/or Pairwise Correlation Functions.
+
+## Literature Review
+
+*To do: 3–5 papers on bikeshare–transit integration.*
+
+## Data
+
+```{r}
+#| label: imports
+library(tidyverse) |> suppressPackageStartupMessages()
+library(sf) |> suppressPackageStartupMessages()
+library(mapview) |> suppressPackageStartupMessages()
+# Fixes "API Key Required" message
+mapviewOptions(basemaps = c("Esri.WorldGrayCanvas", "OpenStreetMap", "Esri.WorldImagery"))
+library(units) |> suppressPackageStartupMessages()
+cb_palette <- c("#E69F00", "#56B4E9", "#009E73", "#F0E442", "#0072B2", "#D55E00", "#CC79A7")
+```
+
+*To do: describe dock, Metro station, and census data sources.*
+
+## Exploratory Data Analysis (EDA)
+
+*To do: map of docks and Metro stations, distance-to-nearest-station histogram, Moran's $I$.*
+
+## Hypothesis Testing
+
+*To do: intensity as a function of distance to Metro, 999-simulation envelopes.*
+
+## Discussion
+
+## Conclusion and Next Steps
