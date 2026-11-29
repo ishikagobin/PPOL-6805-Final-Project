@@ -31,7 +31,6 @@ As initial evidence, I map docks relative to Metro stations, look at dock densit
 ## Literature Review
 
 *To do: 3–5 papers on bikeshare–transit integration.*
-
 ## Data
 
 ```{r}
@@ -45,7 +44,22 @@ library(units) |> suppressPackageStartupMessages()
 cb_palette <- c("#E69F00", "#56B4E9", "#009E73", "#F0E442", "#0072B2", "#D55E00", "#CC79A7")
 ```
 
-*To do: describe dock, Metro station, and census data sources.*
+```{r}
+#| label: load-data
+study_counties <- readRDS("data/study_counties.rds")
+study_land     <- readRDS("data/study_land.rds")
+docks          <- readRDS("data/docks.rds")
+metro_all      <- readRDS("data/metro_all.rds")
+metro_study    <- readRDS("data/metro_study.rds")
+tracts         <- readRDS("data/tracts.rds")
+
+tibble(
+  Dataset = c("Jurisdictions", "Bikeshare docks", "Metro stations", "Census tracts"),
+  Count   = c(nrow(study_counties), nrow(docks), nrow(metro_study), nrow(tracts))
+)
+```
+
+The study area covers the four jurisdictions at the core of the Capital Bikeshare system: the District of Columbia, Arlington County, the City of Alexandria, and the City of Falls Church, with water areas removed. Dock locations come from Capital Bikeshare's public GBFS station feed, and Metro station locations from DC Open Data's "Metro Stations Regional" layer. Distances to the nearest Metro station are measured against all 98 stations in the system, so that docks near the edge of the study area are matched to stations just outside it. Tract population comes from the 2020–2024 American Community Survey 5-year estimates (table B01003). All layers are projected to NAD83 / Maryland State Plane (EPSG:26985), so distances are in meters.
 
 ## Exploratory Data Analysis (EDA)
 
