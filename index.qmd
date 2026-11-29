@@ -14,9 +14,6 @@ title-block-banner-color: "black"
 format:
   html:
     df-print: kable
-    include-in-header:
-      text: |
-        <script type='module' src='https://js.arcgis.com/4.34/embeddable-components/'></script>
   pdf:
     # https://quarto.org/docs/reference/formats/pdf.html
     link-citations: true
@@ -27,41 +24,15 @@ prefer-html: true
 
 Bikeshare is often promoted as a "first and last mile" link to rail transit. If Capital Bikeshare works this way, its docks should be concentrated near Metrorail stations. Docks may also just follow dense neighborhoods, which is where Metro stations tend to be. This project uses spatial point-process methods to test which explanation better fits the data in the Washington, DC area.
 
-My main hypothesis is first-order: the intensity of bikeshare docks decreases with distance to the nearest Metro station, beyond what population or activity density alone would predict. I may also examine second-order relationships between the two point patterns. The analysis will use publicly available dock and station locations along with census demographic data.
+My main hypothesis is first-order: the intensity of bikeshare docks decreases with distance to the nearest Metro station, beyond what population or activity density alone would predict. I may also examine second-order relationships between the two point patterns. The analysis uses publicly available dock and station locations along with census demographic data.
 
-As initial evidence, I will map docks relative to Metro stations, look at dock density and distances to the nearest station, and use measures such as Moran's I to identify clustering. I will then formally test the hypothesis by comparing the observed pattern to 999 Monte Carlo simulations under one or more null hypotheses, from complete spatial randomness to a density-adjusted model, using intensity functions and/or Pairwise Correlation Functions.
-
-The results will show whether Metro proximity is associated with dock placement independently of density, or whether docks mainly follow where people live and work. I will finish with a roadmap for refining the analysis, such as adding covariates, ridership data, changes over time, or a broader study area.
-
-As shown in @fig-5-2, for example, @herbst_states_2000 classifies the Democratic Republic of the Congo as a state with "difficult" population density based on these criteria, since the **capital** and largest city (Kinshasa) in the far west of the country is extremely distant from the next two largest cities (Mbuji-Mayi near the direct center and Lubumbashi in the far southeast). In contrast, Benin's population density is classified as "favorable", as density decreases with almost perfect exponential decay per increase in distance from the capital (Porto-Novo) and largest city (Cotonou), both in the far south of the country.
-
-:::: {layout="[1,1]" layout-align="center"}
-
-![Example countries with population distributions classified as "favorable" (with respect to centralized state power and stability) in @herbst_states_2000](images/fig5-2.svg){#fig-5-2 fig-align="center"}
-
-![Example countries with population distributions classified as "difficult" (with respect to centralized state power and stability) in @herbst_states_2000](images/fig5-4.svg){#fig-5-4 fig-align="center"}
-
-::::
+As initial evidence, I map docks relative to Metro stations, look at dock density and distances to the nearest station, and use measures such as Moran's $I$ to identify clustering. I then formally test the hypothesis by comparing the observed pattern to 999 Monte Carlo simulations under one or more null hypotheses, from complete spatial randomness to a density-adjusted model, using intensity functions and/or Pairwise Correlation Functions.
 
 ## Literature Review
 
-## Data 
+*To do: 3–5 papers on bikeshare–transit integration.*
 
-## Exploratory Data Analysis (EDA)
-
-## Hypothesis Testing 
-
-## Discussion 
-
-## Conclusion and Next Steps
-
-## Methodology
-
-The **population centroids** we use herein might require some explanation, since the term "centroid" can be ambiguous. Here, we draw on the population centroid definition (along with the data) used in @hall_population_2019.
-
-## Exploratory Data Analysis (EDA)
-
-Here we plot the base GIS objects we're analyzing: the location of each **capital city** (in purple) and each **population centroid** (in yellow).
+## Data
 
 ```{r}
 #| label: imports
@@ -69,57 +40,21 @@ library(tidyverse) |> suppressPackageStartupMessages()
 library(sf) |> suppressPackageStartupMessages()
 library(mapview) |> suppressPackageStartupMessages()
 # Fixes "API Key Required" message
-mapviewOptions(basemaps = c("Esri.WorldGrayCanvas","Stadia.AlidadeSmoothDark","OpenStreetMap", "Esri.WorldImagery", "OpenTopoMap"))
+mapviewOptions(basemaps = c("Esri.WorldGrayCanvas", "OpenStreetMap", "Esri.WorldImagery"))
 library(units) |> suppressPackageStartupMessages()
 cb_palette <- c("#E69F00", "#56B4E9", "#009E73", "#F0E442", "#0072B2", "#D55E00", "#CC79A7")
 ```
 
-```{r}
-#| label: load-eda
-merged_long_sf <- readRDS("data/merged_long_sf.rds")
-mapview(merged_long_sf, zcol="name", cex=4, label="geounit")
-```
+*To do: describe dock, Metro station, and census data sources.*
 
-We then construct an **area-normalized** measure of capital-centroid distance $\text{dist}^{\textsf{AN}}$, using the formula
+## Exploratory Data Analysis (EDA)
 
-$$
-\text{dist}^{\textsf{AN}}_i = \text{dist}_i / \sqrt{\text{area}_i}.
-$$
+*To do: map of docks and Metro stations, distance-to-nearest-station histogram, Moran's $I$.*
 
-A plot of this measure by country looks as follows:
+## Hypothesis Testing
 
-```{r}
-#| label: plot-area
-merged_area_sf <- readRDS("data/merged_area_sf.rds")
-# Uncomment to export to geojson
-# merged_area_sf |> st_write("data/merged_area_sf.geojson")
-mapview(merged_area_sf, zcol="scaled_dist")
-```
-
-If the data was too big for `mapview`, the following is the same map hosted on ArcGIS and embedded here:
-
-<!-- Add custom element to <body> of your page -->
-<arcgis-embedded-map style="height:600px;width:100%;" item-id="138b4cf3f5e54863bd76d97b515124b1" theme="light" heading-enabled legend-enabled share-enabled center="12.539048194882033,32.107397539485724"scale="147914381.8978885" portal-url="https://georgetownuniv.maps.arcgis.com"></arcgis-embedded-map>
-
-## Hypothesis Testing (Regression)
-
-```{r}
-#| label: load-regression-data
-merged_sub_sf <- readRDS("data/merged_sub_sf.rds")
-merged_sub_sf |> head()
-```
-
-```{r}
-#| label: plot-regression
-merged_sub_sf |> ggplot(aes(x=scaled_dist, y=total_score, label=NAME_ENGLI)) +
-  geom_point() +
-  geom_smooth(method='lm', formula= y~x) +
-  geom_text(size=4, nudge_y = 0.075) +
-  theme_classic()
-```
+*To do: intensity as a function of distance to Metro, 999-simulation envelopes.*
 
 ## Discussion
 
-## Conclusion
-
-Our evidence indicates that the spatial dynamics of **conflict** differ from the spatial dynamics of **misgovernance**.
+## Conclusion and Next Steps
