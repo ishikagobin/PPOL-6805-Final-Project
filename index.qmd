@@ -31,6 +31,7 @@ As initial evidence, I map docks relative to Metro stations, look at dock densit
 ## Literature Review
 
 *To do: 3–5 papers on bikeshare–transit integration.*
+
 ## Data
 
 ```{r}
@@ -63,7 +64,129 @@ The study area covers the four jurisdictions at the core of the Capital Bikeshar
 
 ## Exploratory Data Analysis (EDA)
 
-*To do: map of docks and Metro stations, distance-to-nearest-station histogram, Moran's $I$.*
+```{r}
+#| label: eda-imports
+library(spatstat) |> suppressPackageStartupMessages()
+library(spdep) |> suppressPackageStartupMessages()
+```
+
+### Docks and Metro stations
+
+@fig-map shows every Capital Bikeshare dock (blue) and Metro station (orange) in the study area.
+
+```{r}
+#| label: fig-map
+#| fig-cap: "Capital Bikeshare docks (blue) and Metro stations (orange) in DC, Arlington, Alexandria, and Falls Church."
+mapview(study_land, col.regions = "grey90", alpha.regions = 0.2,
+        legend = FALSE, layer.name = "Study area") +
+  mapview(docks, col.regions = cb_palette[2], cex = 2.5,
+          layer.name = "Bikeshare docks", label = "name") +
+  mapview(metro_study, col.regions = cb_palette[1], cex = 6,
+          layer.name = "Metro stations", label = "NAME")
+```
+
+### Dock intensity
+
+To get a first look at where docks are concentrated, I convert the docks to a spatial point pattern and estimate a kernel density surface (@fig-density). Bright areas have the most docks per unit area.
+
+```{r}
+#| label: make-ppp
+# Observation window: the study area's land, in meters
+W <- study_land |>
+  st_geometry() |>
+  st_collection_extract("POLYGON") |>
+  st_union() |>
+  as.owin()
+
+dock_xy  <- st_coordinates(docks)
+docks_pp <- ppp(dock_xy[, 1], dock_xy[, 2], window = W)
+
+metro_xy <- st_coordinates(metro_study)
+metro_pp <- ppp(metro_xy[, 1], metro_xy[, 2], window = W)
+```
+
+```{r}
+#| label: fig-density
+#| fig-cap: "Kernel density of bikeshare docks (docks per km²), with Metro stations overlaid in white."
+dock_dens <- density(docks_pp, sigma = 500) * 1e6   # per m² -> per km²
+plot(dock_dens, main = "")
+plot(W, add = TRUE, border = "grey40")
+points(metro_pp, pch = 21, bg = "white", cex = 0.9)
+```
+
+### Distance to the nearest Metro station
+
+```{r}
+#| label: fig-dist-hist
+#| fig-cap: "Distance from each bikeshare dock to its nearest Metro station. Dashed lines mark 400 m and 800 m, common rules of thumb for a 5- and 10-minute walk to transit; the solid line is the median."
+med_dist <- median(docks$dist_metro_m)
+
+docks |>
+  ggplot(aes(x = dist_metro_m)) +
+  geom_histogram(binwidth = 100, fill = cb_palette[2], color = "white") +
+  geom_vline(xintercept = c(400, 800), linetype = "dashed") +
+  geom_vline(xintercept = med_dist, linewidth = 1) +
+  annotate("text", x = med_dist, y = Inf, vjust = 1.5, hjust = -0.1,
+           label = paste0("median = ", round(med_dist), " m")) +
+  labs(x = "Distance to nearest Metro station (m)", y = "Number of docks") +
+  theme_classic()
+```
+
+```{r}
+#| label: dist-table
+docks |>
+  st_drop_geometry() |>
+  summarise(
+    `Within 400 m` = mean(dist_metro_m <= 400),
+    `Within 800 m` = mean(dist_metro_m <= 800),
+    `Over 1.5 km`  = mean(dist_metro_m > 1500)
+  ) |>
+  mutate(across(everything(), scales::percent))
+```
+
+### Spatial autocorrelation (Moran's *I*)
+
+Moran's $I$ needs values for areas rather than points, so I compute dock density (docks per km²) for each census tract and test whether high-density tracts sit next to other high-density tracts.
+
+```{r}
+#| label: morans-global
+tracts <- tracts |> mutate(dock_density = n_docks / area_km2)
+
+nb <- poly2nb(tracts, queen = TRUE)
+lw <- nb2listw(nb, style = "W", zero.policy = TRUE)
+
+# Global Moran's I, with a 999-permutation Monte Carlo test
+moran_mc <- moran.mc(tracts$dock_density, lw, nsim = 999, zero.policy = TRUE)
+moran_mc
+```
+
+Local Moran's $I$ then identifies *where* the clusters are (@fig-lisa).
+
+```{r}
+#| label: fig-lisa
+#| fig-cap: "Local Moran's I clusters of tract-level dock density (p < 0.05), with Metro stations overlaid."
+lisa <- localmoran(tracts$dock_density, lw, zero.policy = TRUE)
+
+tracts <- tracts |>
+  mutate(
+    lisa_p    = lisa[, "Pr(z != E(Ii))"],
+    lisa_quad = attr(lisa, "quadr")$mean,
+    lisa_cat  = if_else(lisa_p < 0.05, as.character(lisa_quad), "Not significant")
+  )
+
+ggplot() +
+  geom_sf(data = tracts, aes(fill = lisa_cat), color = "white", linewidth = 0.1) +
+  geom_sf(data = metro_study, shape = 21, fill = "white", size = 1.8) +
+  scale_fill_manual(
+    values = c("High-High" = "#D55E00", "Low-Low" = "#0072B2",
+               "High-Low" = "#E69F00", "Low-High" = "#56B4E9",
+               "Not significant" = "grey90"),
+    name = "LISA cluster"
+  ) +
+  theme_void()
+```
+
+*Interpretation: describe what you see — e.g., whether High-High clusters line up with Metro corridors, and what share of docks are within a 10-minute walk of a station.*
 
 ## Hypothesis Testing
 
