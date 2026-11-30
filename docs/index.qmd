@@ -93,6 +93,7 @@ To get a first look at where docks are concentrated, I convert the docks to a sp
 #| label: make-ppp
 # Observation window: the study area's land, in meters
 W <- study_land |>
+  st_simplify(dTolerance = 25) |>      # smooth the outline to ~25 m
   st_geometry() |>
   st_collection_extract("POLYGON") |>
   st_union() |>
@@ -126,9 +127,8 @@ docks |>
   geom_histogram(binwidth = 100, fill = cb_palette[2], color = "white") +
   geom_vline(xintercept = c(400, 800), linetype = "dashed") +
   geom_vline(xintercept = med_dist, linewidth = 1) +
-  annotate("text", x = med_dist, y = Inf, vjust = 1.5, hjust = -0.1,
-           label = paste0("median = ", round(med_dist), " m")) +
-  labs(x = "Distance to nearest Metro station (m)", y = "Number of docks") +
+  labs(x = "Distance to nearest Metro station (m)", y = "Number of docks",
+       subtitle = paste0("Median = ", round(med_dist), " m")) +
   theme_classic()
 ```
 
@@ -186,11 +186,180 @@ ggplot() +
   theme_void()
 ```
 
-*Interpretation: describe what you see — e.g., whether High-High clusters line up with Metro corridors, and what share of docks are within a 10-minute walk of a station.*
+The exploratory evidence is consistent with the hypothesis. Dock intensity peaks in downtown Washington, where Metro stations are most concentrated, and a secondary ridge follows Arlington's Rosslyn–Ballston corridor (@fig-density). The distribution of dock-to-station distances is strongly right-skewed (@fig-dist-hist): the median dock lies 673 m from a station, with X% within 400 m and Y% within 800 m, a common threshold for a ten-minute walk. Global Moran's $I$ indicates significant positive spatial autocorrelation in tract-level dock density, and the local clusters (@fig-lisa) show High-High clusters along both downtown DC and the Rosslyn–Ballston corridor. However, these same areas are also the region's densest in population and employment, so this evidence cannot distinguish Metro proximity from density itself. The large Low-High tracts along the Potomac reflect the size of parkland and federal land tracts rather than low bikeshare provision, an instance of the modifiable areal unit problem.
 
 ## Hypothesis Testing
 
-*To do: intensity as a function of distance to Metro, 999-simulation envelopes.*
+I test the first-order hypothesis that dock intensity decreases with distance to the nearest Metro station, against two null hypotheses:
+
+- **$H_0^{(1)}$: complete spatial randomness (CSR).** Docks are placed uniformly at random across the study area.
+- **$H_0^{(2)}$: population-driven placement.** Docks follow an inhomogeneous Poisson process whose intensity depends only on residential population density, with no role for Metro.
+
+$H_0^{(1)}$ is a baseline that I expect to reject. $H_0^{(2)}$ is the substantive test: if docks still sit closer to Metro than a density-only model predicts, Metro proximity matters on its own.
+
+### Covariates
+
+I work in kilometers from here on. Two pixel images serve as covariates: distance to the nearest Metro station (using all `r nrow(metro_all)` stations in the system, so docks near the edge of the study area are matched to stations just outside it), and tract-level population density.
+
+```{r}
+#| label: covariates
+# Rescale the point pattern and window from meters to kilometers
+W_km     <- rescale(W, 1000, "km")
+docks_km <- rescale(docks_pp, 1000, "km")
+
+# Distance-to-Metro image, computed from ALL stations system-wide
+metro_xy_km  <- st_coordinates(metro_all) / 1000
+big_box <- owin(
+  xrange = range(c(metro_xy_km[, 1], W_km$xrange)) + c(-2, 2),
+  yrange = range(c(metro_xy_km[, 2], W_km$yrange)) + c(-2, 2),
+  unitname = "km"
+)
+metro_all_pp <- ppp(metro_xy_km[, 1], metro_xy_km[, 2], window = big_box)
+dist_metro   <- distmap(metro_all_pp, eps = 0.05)   # km
+
+# Population-density image: each pixel takes the density of its tract
+pop_lookup <- function(x, y) {
+  pts <- st_as_sf(data.frame(x = x * 1000, y = y * 1000),
+                  coords = c("x", "y"), crs = st_crs(tracts))
+  tracts$pop_density[st_nearest_feature(pts, tracts)]
+}
+pop_density <- as.im(pop_lookup, W = boundingbox(W_km), eps = 0.1)
+log_pop     <- log(pop_density + 1)
+```
+
+### Intensity as a function of distance to Metro
+
+@fig-rhohat shows the estimated intensity of docks as a function of distance to the nearest station. Under CSR this curve would be flat.
+
+```{r}
+#| label: fig-rhohat
+#| fig-cap: "Estimated dock intensity (docks per km²) as a function of distance to the nearest Metro station, with 95% confidence band. The dashed line is the average intensity across the study area."
+rh <- rhohat(docks_km, dist_metro)
+plot(rh, main = "", xlab = "Distance to nearest Metro station (km)",
+     ylab = "Docks per km²", xlim = c(0, 3), legend = FALSE)
+abline(h = intensity(docks_km), lty = 2)
+```
+
+### Model comparison
+
+As a direct test of $H_0^{(2)}$, I fit two inhomogeneous Poisson models: one where intensity depends only on (log) population density, and one that adds distance to Metro. A likelihood-ratio test asks whether adding Metro distance significantly improves the fit.
+
+```{r}
+#| label: ppm-fits
+fit_pop   <- ppm(docks_km ~ log_pop)
+fit_metro <- ppm(docks_km ~ log_pop + dist_metro)
+
+anova(fit_pop, fit_metro, test = "LRT")
+```
+
+```{r}
+#| label: ppm-coefs
+coef(summary(fit_metro))
+```
+
+The coefficient on `dist_metro` is on the log scale: $e^{\beta}$ gives the multiplicative change in dock intensity per additional kilometer from a station, holding population density fixed.
+
+@fig-rhohat-relative shows the same idea non-parametrically: the ratio of observed dock intensity to the intensity predicted by the population-only model, as a function of distance to Metro. Values above 1 mean more docks than population alone would predict.
+
+```{r}
+#| label: fig-rhohat-relative
+#| fig-cap: "Ratio of observed dock intensity to the intensity predicted by the population-only model, by distance to the nearest Metro station. Values above the dashed line indicate more docks than population density alone predicts."
+rh_rel <- rhohat(fit_pop, dist_metro)
+plot(rh_rel, main = "", xlab = "Distance to nearest Metro station (km)",
+     ylab = "Observed / predicted intensity", xlim = c(0, 3), legend = FALSE)
+abline(h = 1, lty = 2)
+```
+
+### Monte Carlo envelope tests
+
+For the simulation tests, the summary function is $F(r)$: the proportion of docks within distance $r$ of a Metro station. If docks cluster around Metro, the observed $F(r)$ will rise faster than the simulated curves. For each null, I simulate 999 dock patterns.
+
+```{r}
+#| label: dist-cdf-fun
+# Summary function: proportion of docks within r km of a Metro station
+dist_cdf <- function(X, ...) {
+  r <- seq(0, 3, by = 0.05)
+  d <- dist_metro[X]
+  fv(data.frame(r = r, F = ecdf(d)(r)),
+     argu = "r", valu = "F", fmla = . ~ r,
+     ylab = quote(F(r)),
+     labl = c("r", "F(r)"),
+     desc = c("distance to Metro (km)", "proportion of docks within r of a station"),
+     unitname = "km")
+}
+```
+
+```{r}
+#| label: envelopes
+#| cache: true
+#| cache.lazy: false
+set.seed(6805)
+n_docks <- npoints(docks_km)
+
+# Null 1: CSR, same number of docks
+env_csr <- envelope(
+  docks_km, dist_cdf, nsim = 999,
+  simulate = expression(runifpoint(n_docks, win = W_km)),
+  savefuns = TRUE, verbose = FALSE
+)
+
+# Null 2: simulated from the population-only model
+env_pop <- envelope(
+  fit_pop, dist_cdf, nsim = 999,
+  savefuns = TRUE, verbose = FALSE
+)
+```
+
+```{r}
+#| label: fig-envelopes
+#| fig-cap: "Proportion of docks within distance r of a Metro station: observed (solid black) versus the range of 999 simulations (grey band) under each null hypothesis."
+#| fig-width: 10
+#| fig-height: 4.5
+par(mfrow = c(1, 2))
+plot(env_csr, main = "Null 1: complete spatial randomness",
+     xlab = "r (km)", legend = FALSE)
+plot(env_pop, main = "Null 2: population-only model",
+     xlab = "r (km)", legend = FALSE)
+```
+
+To summarize each comparison in a single number, I compare the observed mean dock-to-Metro distance against the mean in each of the 999 simulated patterns. The p-value is the share of simulations with a mean distance at least as small as the observed one.
+
+```{r}
+#| label: mean-dist-test
+#| cache: true
+set.seed(6805)
+obs_mean <- mean(dist_metro[docks_km])
+lam_pop  <- predict(fit_pop)   # fitted intensity under the population-only null
+
+sim_means <- bind_rows(
+  tibble(null = "Null 1: CSR",
+         mean_dist = replicate(999, mean(dist_metro[runifpoint(n_docks, win = W_km)]))),
+  tibble(null = "Null 2: population-only",
+         mean_dist = replicate(999, mean(dist_metro[rpoispp(lam_pop)])))
+)
+
+sim_means |>
+  group_by(null) |>
+  summarise(
+    `Observed mean (km)`  = round(obs_mean, 3),
+    `Simulated mean (km)` = round(mean(mean_dist), 3),
+    `p-value`             = (1 + sum(mean_dist <= obs_mean)) / (1 + n())
+  )
+```
+
+```{r}
+#| label: fig-mean-dist
+#| fig-cap: "Mean dock-to-Metro distance in 999 simulated patterns under each null (histograms), compared with the observed mean (red line)."
+sim_means |>
+  ggplot(aes(x = mean_dist)) +
+  geom_histogram(bins = 40, fill = "grey70", color = "white") +
+  geom_vline(xintercept = obs_mean, color = cb_palette[6], linewidth = 1) +
+  facet_wrap(~ null, scales = "free") +
+  labs(x = "Mean distance to nearest Metro station (km)", y = "Simulations") +
+  theme_classic()
+```
+
+*Interpretation: report the LRT result and the Metro coefficient, whether the observed curve lies above each envelope, and the two p-values.*
 
 ## Discussion
 
