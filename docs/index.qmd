@@ -373,37 +373,48 @@ sim_means |>
 
 ```{r}
 #| label: fig-mean-dist
-#| fig-cap: "Mean dock-to-Metro distance in 999 simulated patterns under each null (histograms), compared with the observed mean (red line)."
+#| fig-cap: "Mean dock-to-Metro distance in 999 simulated patterns under each null hypothesis (histograms), compared with the observed mean (red line). Each null brings the simulations closer to the observed pattern, but none reaches it."
 #| fig-width: 10
-#| fig-height: 4
+#| fig-height: 7
+sim_summary <- sim_means |>
+  group_by(null) |>
+  summarise(sim_mean = mean(mean_dist))
+
 sim_means |>
   ggplot(aes(x = mean_dist)) +
-  geom_histogram(bins = 40, fill = "grey70", color = "white") +
-  geom_vline(xintercept = obs_mean, color = cb_palette[6], linewidth = 1) +
-  facet_wrap(~ null, scales = "free_y") +
-  labs(x = "Mean distance to nearest Metro station (km)", y = "Simulations") +
-  theme_classic()
+  geom_histogram(bins = 40, fill = "grey65", color = "white") +
+  geom_vline(xintercept = obs_mean, color = cb_palette[6], linewidth = 1.3) +
+  geom_text(data = sim_summary,
+            aes(x = sim_mean, y = Inf, label = paste0(round(sim_mean, 2), " km")),
+            vjust = 1.5, size = 5) +
+  annotate("text", x = obs_mean, y = Inf, vjust = 1.5, hjust = -0.08,
+           label = paste0("Observed: ", round(obs_mean, 2), " km"),
+           color = cb_palette[6], fontface = "bold", size = 5) +
+  facet_wrap(~ null, ncol = 1, scales = "free_y") +
+  labs(x = "Mean distance from docks to nearest Metro station (km)", y = NULL) +
+  theme_classic(base_size = 16) +
+  theme(axis.text.y = element_blank(), axis.ticks.y = element_blank(),
+        strip.background = element_blank(),
+        strip.text = element_text(face = "bold", hjust = 0, size = 16))
 ```
 
-*Interpretation: to be filled in once the new results are in.*
+All three null hypotheses are rejected, but the comparison across them is informative. Dock intensity falls steeply with distance to Metro (@fig-rhohat). In the model comparison, job density is the strongest single predictor: adding it to the population-only model reduces the deviance by 350.4 ($p < 0.001$), and doubling job density is associated with about 31% higher dock intensity, compared with about 13% for doubling residential density. Adding distance to Metro still improves the fit significantly (deviance reduction of 49.3 on 1 df, $p < 0.001$) and gives the lowest AIC of the three models. Holding both residential and job density fixed, each additional kilometer from a station is associated with about 33% lower dock intensity ($e^{-0.407} \approx 0.67$; 95% CI: 25–41%). Without the jobs control the estimate was about 55%, so roughly half of the apparent Metro effect reflects the concentration of jobs near stations.
+
+The Monte Carlo tests tell the same story (@fig-envelopes, @fig-mean-dist). Moving from CSR to the population-only model to the population-and-jobs model brings the simulated mean dock-to-Metro distance progressively closer to the observed value (1.484, 1.412, and 1.123 km, compared with an observed 0.919 km), but even under the strongest null none of the 999 simulated patterns comes as close to Metro as the observed docks ($p = 0.001$ in all three cases).
 
 ## Discussion
 
-The results support the hypothesis that Capital Bikeshare docks are concentrated around Metro stations beyond what residential population density alone would predict. The crossover point in @fig-rhohat-relative, at roughly 750 m, sits close to the 800 m distance often used as a ten-minute walk to transit. This is consistent with docks functioning as a "first and last mile" connection: the system places more docks than population would justify within walking range of stations, and fewer beyond it.
+The results support the hypothesis that Capital Bikeshare docks are concentrated around Metro stations, but they also show that much of this concentration is shared with employment. Job density is the strongest predictor of dock placement, and controlling for it roughly halves the estimated Metro effect. What remains is still substantial: docks sit closer to Metro than a model of both residents and jobs predicts, which is consistent with docks being placed to serve as a "first and last mile" connection to rail rather than only to serve dense areas in general. The relative intensity curve (@fig-rhohat-relative) shows that docks are over-represented near stations even relative to the activity model.
 
-Several limitations qualify this conclusion. First, residential population turned out to be a weak control: the population-only null produced simulated patterns only slightly closer to Metro than complete spatial randomness. Downtown Washington has the highest dock density but relatively few residents, because its density is in jobs. Since employment is also concentrated near Metro stations, the analysis cannot rule out that some of the apparent Metro effect is really an employment effect.
-
-Second, the models are associational. Metro opened in 1976 and Capital Bikeshare in 2010, so docks were placed into an existing rail network, but the data cannot distinguish deliberate planning around Metro from docks simply following the same demand that Metro serves.
-
-Third, the Poisson models treat docks as independent, while in practice docks are deliberately spaced apart, a second-order property this analysis does not model. Finally, the tract-level Moran's $I$ results are sensitive to tract boundaries: the large Low-High tracts along the Potomac reflect the size of parkland and federal land tracts rather than low bikeshare provision, an instance of the modifiable areal unit problem.
+Several limitations qualify this conclusion. First, the models are associational. Metro opened in 1976 and Capital Bikeshare in 2010, so docks were placed into an existing rail network, but the data cannot distinguish deliberate planning around Metro from docks following other features of station areas, such as retail, tourism, or street design, that are not captured by residents and jobs. Second, LODES does not cover every form of employment, so job density may be understated in areas with many federal or military workers, which matters in Washington. Third, the Poisson models treat docks as independent, while in practice docks are deliberately spaced apart, a second-order property not modeled here. Finally, the tract-level Moran's $I$ results are sensitive to tract boundaries: the large Low-High tracts along the Potomac reflect the size of parkland and federal land tracts rather than low bikeshare provision, an instance of the modifiable areal unit problem.
 
 ## Conclusion and Next Steps
 
-Capital Bikeshare docks in DC, Arlington, Alexandria, and Falls Church cluster strongly around Metro stations. Half of all docks lie within 673 m of a station, dock intensity drops by about 55% per kilometer from a station after accounting for population density, and the observed pattern lies far outside 999 simulations under both complete spatial randomness and a population-only model. The initial conclusion is that Metro proximity is strongly associated with dock placement, independently of residential population.
+Capital Bikeshare docks in DC, Arlington, Alexandria, and Falls Church cluster strongly around Metro stations. Half of all docks lie within 673 m of a station, and the observed pattern lies far outside 999 simulations under complete spatial randomness, a population-only model, and a model of both population and jobs. Job density turns out to be the strongest predictor of where docks are, and accounting for it roughly halves the estimated Metro effect, but a substantial effect remains: holding residents and jobs fixed, dock intensity falls by about a third for each kilometer from a station. The initial conclusion is that Metro proximity is associated with dock placement independently of where people live and work.
 
 Several next steps would test and refine this conclusion:
 
-1. **Add employment density.** The Census Bureau's LEHD Origin-Destination Employment Statistics (LODES) provide job counts by census block. A null model based on both residents and jobs would be a much stronger test of whether Metro matters beyond overall activity density.
+1. **Add other measures of activity.** Retail, tourism, and university locations (for example, from OpenStreetMap points of interest) would test whether the remaining Metro effect reflects other activity concentrated near stations rather than Metro itself.
 2. **Use change over time.** Recording when each dock was installed would show whether new docks followed new stations. The Potomac Yard station in Alexandria, which opened in 2023 inside the study area, offers a natural before-and-after comparison.
 3. **Measure use, not just placement.** Capital Bikeshare's public trip data would show whether docks near Metro are actually used more, especially for trips starting or ending near a station.
 4. **Model second-order structure.** A cross-type pair correlation function between docks and stations, and a model allowing for regular spacing between docks, would complement the first-order analysis here.
