@@ -108,14 +108,48 @@ pop <- read_csv(pop_file, show_col_types = FALSE) |>
   transmute(GEOID = str_remove(GEO_ID, "^1400000US"),
             pop   = as.numeric(B01003_001E))
 
-# Join population onto the boundaries
+# --- 5b. Jobs by tract (LEHD LODES, workplace area characteristics) ----------
+# LODES counts jobs by the census block where people WORK. C000 = total jobs.
+# Tries the most recent year first and falls back if it isn't published yet.
+lodes_abbr <- c("11" = "dc", "24" = "md", "51" = "va")[names(geoids_by_state)]
+
+get_wac <- function(st) {
+  for (yr in c(2023, 2022, 2021)) {
+    url <- paste0("https://lehd.ces.census.gov/data/lodes/LODES8/", st,
+                  "/wac/", st, "_wac_S000_JT00_", yr, ".csv.gz")
+    f <- file.path("data/raw", basename(url))
+    ok <- file.exists(f) || tryCatch({
+      download.file(url, f, mode = "wb", quiet = TRUE)
+      TRUE
+    }, error = function(e) { unlink(f); FALSE })
+    if (ok) {
+      message("LODES jobs for ", toupper(st), ": ", yr)
+      return(read_csv(f, show_col_types = FALSE,
+                      col_types = cols(w_geocode = col_character(),
+                                       .default = col_double())))
+    }
+  }
+  stop("No LODES file found for ", st)
+}
+
+jobs <- lapply(lodes_abbr, get_wac) |>
+  bind_rows() |>
+  mutate(GEOID = substr(w_geocode, 1, 11)) |>   # block ID -> tract ID
+  group_by(GEOID) |>
+  summarise(jobs = sum(C000), .groups = "drop")
+
+
+# Join population and jobs onto the boundaries
 tracts <- tract_geo |>
   st_transform(crs_m) |>
   select(GEOID) |>
-  left_join(pop, by = "GEOID") |>
+  left_join(pop,  by = "GEOID") |>
+  left_join(jobs, by = "GEOID") |>
   mutate(
+    jobs        = replace_na(jobs, 0),                     # tracts with no jobs
     area_km2    = as.numeric(st_area(geometry)) / 1e6,
     pop_density = pop / area_km2,                          # people per km^2
+    job_density = jobs / area_km2,                         # jobs per km^2
     n_docks     = lengths(st_intersects(geometry, docks))  # for Moran's I
   )
 # save da files 
@@ -133,3 +167,7 @@ message("  Metro stations in study area:  ", nrow(metro_study),
         " (", nrow(metro_all), " system-wide)")
 message("  Census tracts:                 ", nrow(tracts))
 message("  Median dock-to-Metro distance: ", round(median(docks$dist_metro_m)), " m")
+message("  Total residents:               ", format(sum(tracts$pop), big.mark = ","))
+message("  Total jobs:                    ", format(sum(tracts$jobs), big.mark = ","))
+message("  Jobs in DC alone:              ",
+        format(sum(tracts$jobs[startsWith(tracts$GEOID, "11")]), big.mark = ","))
