@@ -398,6 +398,62 @@ sim_means |>
         strip.text = element_text(face = "bold", hjust = 0, size = 16))
 ```
 
+### Second-order structure: do docks cluster with each other?
+
+The tests above are first-order: they ask whether dock *intensity* depends on distance to Metro. A second-order question is whether docks sit near *each other* more (clustering) or less (regularity) than expected. I use the pair correlation function $g(r)$: $g(r) = 1$ means docks at distance $r$ apart are as common as the null predicts, $g(r) > 1$ means more common (clustering), and $g(r) < 1$ means less common (regular spacing).
+
+I estimate $g(r)$ twice. The homogeneous PCF compares docks to complete spatial randomness. The inhomogeneous PCF accounts for the population-and-jobs intensity, so it asks whether docks cluster or repel each other *beyond* what residents and jobs explain. Each is compared against 999 simulations.
+
+```{r}
+#| label: pcf-envelopes
+#| cache: true
+#| cache.lazy: false
+set.seed(6805)
+r_seq   <- seq(0, 1.5, by = 0.01)        # km
+lam_act <- predict(fit_activity)          # fitted intensity: population + jobs
+
+# Homogeneous PCF against CSR
+env_pcf_csr <- envelope(
+  docks_km, pcf, nsim = 999,
+  simulate = expression(runifpoint(n_docks, win = W_km)),
+  r = r_seq, correction = "translate", divisor = "d",
+  savefuns = TRUE, verbose = FALSE
+)
+
+# Inhomogeneous PCF against the population + jobs model
+env_pcf_act <- envelope(
+  fit_activity, pcfinhom, nsim = 999,
+  lambda = lam_act,
+  r = r_seq, correction = "translate", divisor = "d",
+  savefuns = TRUE, verbose = FALSE
+)
+```
+
+```{r}
+#| label: fig-pcf
+#| fig-cap: "Pair correlation function of bikeshare docks (solid black) against 999 simulations (grey band). Left: homogeneous PCF under complete spatial randomness. Right: inhomogeneous PCF accounting for population and job density. Values above 1 indicate clustering at that distance; values below 1 indicate regular spacing."
+#| fig-width: 11
+#| fig-height: 4.5
+par(mfrow = c(1, 2))
+plot(env_pcf_csr, main = "Against CSR", xlab = "r (km)",
+     ylab = "g(r)", xlim = c(0.02, 1.5), legend = FALSE)
+plot(env_pcf_act, main = "Against population + jobs", xlab = "r (km)",
+     ylab = expression(g[inhom](r)), xlim = c(0.02, 1.5), legend = FALSE)
+```
+
+```{r}
+#| label: pcf-tests
+tibble(
+  Comparison     = c("Homogeneous PCF vs. CSR", "Inhomogeneous PCF vs. population + jobs"),
+  `DCLF p-value` = c(dclf.test(env_pcf_csr, rinterval = c(0.02, 1.5))$p.value,
+                     dclf.test(env_pcf_act, rinterval = c(0.02, 1.5))$p.value)
+)
+```
+
+*Interpretation: to be filled in once results are in.*
+
+
+
 All three null hypotheses are rejected, but the comparison across them is informative. Dock intensity falls steeply with distance to Metro (@fig-rhohat). In the model comparison, job density is the strongest single predictor: adding it to the population-only model reduces the deviance by 350.4 ($p < 0.001$), and doubling job density is associated with about 31% higher dock intensity, compared with about 13% for doubling residential density. Adding distance to Metro still improves the fit significantly (deviance reduction of 49.3 on 1 df, $p < 0.001$) and gives the lowest AIC of the three models. Holding both residential and job density fixed, each additional kilometer from a station is associated with about 33% lower dock intensity ($e^{-0.407} \approx 0.67$; 95% CI: 25–41%). Without the jobs control the estimate was about 55%, so roughly half of the apparent Metro effect reflects the concentration of jobs near stations.
 
 The Monte Carlo tests tell the same story (@fig-envelopes, @fig-mean-dist). Moving from CSR to the population-only model to the population-and-jobs model brings the simulated mean dock-to-Metro distance progressively closer to the observed value (1.484, 1.412, and 1.123 km, compared with an observed 0.919 km), but even under the strongest null none of the 999 simulated patterns comes as close to Metro as the observed docks ($p = 0.001$ in all three cases).
